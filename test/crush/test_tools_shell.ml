@@ -1012,6 +1012,7 @@ let test_find_data_slots () =
       ("find $dir -print", "review");
       ({|find . -name "$@" -print|}, "review");
       ({|find . -name "${@}" -print|}, "review");
+      ({|find . -name "${*}" -print|}, "clear");
       ({|find . -name "${@:1}" -print|}, "review");
       ({|find . -name "${!prefix@}" -print|}, "review");
       ({|find . "$flag" sh -c 'printf executed' \;|}, "review");
