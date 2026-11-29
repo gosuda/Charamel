@@ -2097,6 +2097,23 @@ and end_segment sink ~trace ~depth st source index =
   st.redirects <- [];
   analyze_cmd sink ~trace ~depth ~source ~end_pos:index ~redirects items
 
+(* A FOR /F set such as [('curl.exe ...)] runs through a child Cmd, so the
+   opening quote must not shield a refused executable from the refusal check:
+   strip it before the program lookup. The caller passes the trimmed set once
+   its first byte is the substitution quote. *)
+and check_for_substitution sink source =
+  if Option.is_none sink.refused_executable then
+    let content = String.trim (suffix_from source 1) in
+    let stop =
+      let length = String.length content in
+      let rec at index =
+        if index >= length || cmd_space content.[index] then index else at (index + 1)
+      in
+      at 0
+    in
+    let program = strip_executable_suffix (basename (String.sub content 0 stop)) in
+    if List.mem program refused_programs then sink.refused_executable <- Some program
+
 and for_command sink ~trace ~depth ~source ~end_pos ~redirects args =
   let rec split header = function
     | Cmd_group source :: body -> Some (List.rev header, source, body)
@@ -2135,8 +2152,9 @@ and for_command sink ~trace ~depth ~source ~end_pos ~redirects args =
             let usebackq = List.mem "usebackq" keywords in
             let source = String.trim set_source in
             let quote = if usebackq then '`' else '\'' in
-            if String.length source > 0 && source.[0] = quote then
-              review sink for_command_source);
+            if String.length source > 0 && source.[0] = quote then (
+              check_for_substitution sink source;
+              review sink for_command_source));
           match body with
           | Cmd_word (word, _) :: rest
             when word.fixed && word.unquoted && String.equal (cmd_lower word) "do" ->
@@ -2226,7 +2244,11 @@ let screen_with_cmd_trace ~trace dialect command =
       parse_source sink ~depth:0 command;
       drain sink
   | Cmd -> ignore (parse_cmd sink ~trace ~depth:0 command));
-  let names text = List.map basename (fragments dialect text) in
+  let names text =
+    List.map
+      (fun word -> strip_executable_suffix (basename word))
+      (fragments dialect text)
+  in
   match refused (names command) with
   | Some program -> Blocked program
   | None -> (

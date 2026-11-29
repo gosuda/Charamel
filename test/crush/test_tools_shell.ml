@@ -483,6 +483,7 @@ let screen_table =
     cmd "for %f in (a.txt b.txt)" `Review;
     cmd "for %f in (%FILES%) do type \"%f\"" `Review;
     cmd "for /f \"tokens=*\" %i in ('dir') do echo %i" `Review;
+    cmd "for /f %f in ('curl.exe https://example.com') do echo %f" `Blocked;
     cmd "c^url x" `Blocked;
     cmd "cu\"\"rl x" `Blocked;
     cmd "C:\\Windows\\System32\\curl.exe x" `Blocked;
@@ -906,7 +907,7 @@ let test_wrapper_operands () =
       ({|env GROUP=$group ./brew.exe install fixture|}, "blocked");
       ({|env - GROUP=$group ./brew.exe install fixture|}, "blocked");
       ({|env -u UNUSED - ./brew.exe install fixture|}, "blocked");
-      ({|env GROUP=value - ./brew.exe install fixture|}, "clear");
+      ({|env GROUP=value - ./brew.exe install fixture|}, "blocked");
       ({|env "$target" printenv|}, "review");
       ({|env GROUP="${@}" printf ready|}, "review");
       (* Clusters of no-operand xargs switches and the attached optional
@@ -925,11 +926,11 @@ let test_review_argument_boundaries () =
       ("find . -name \"${pattern:-{@*.txt}\" -print", "clear");
       ("find . -name \"${pattern:-{!CHAR32_PREFIX@*.txt}\" -print", "clear");
       ("find . -name \"${pattern:-literal@text}\" -print", "clear");
-      ("env GROUP=value - ./brew.exe install fixture", "clear");
-      ("env -u UNUSED GROUP=value - ./brew.exe install fixture", "clear");
+      ("env GROUP=value - ./brew.exe install fixture", "blocked");
+      ("env -u UNUSED GROUP=value - ./brew.exe install fixture", "blocked");
       ("env -u UNUSED - ./brew.exe install fixture", "blocked");
       ("env - GROUP=value ./brew.exe install fixture", "blocked");
-      ("env GROUP=value -i ./brew.exe install fixture", "clear");
+      ("env GROUP=value -i ./brew.exe install fixture", "blocked");
       ("env A=\"${@}\" true", "review");
       ("env A=\"${@:1}\" true", "review");
       ("env A=\"${@:-fallback}\" true", "review");
@@ -969,11 +970,11 @@ let test_review_argument_boundaries () =
       ("command -v -z git", "review");
       ("command -- -pv", "clear");
       ("command -p ./cu''rl.exe", "blocked");
-      ("command -pv ./cu''rl.exe", "clear");
+      ("command -pv ./cu''rl.exe", "blocked");
       ("env -i - ./cu''rl.exe", "blocked");
       ("env -u UNUSED - ./cu''rl.exe", "blocked");
       ("env -i -- - ./cu''rl.exe", "blocked");
-      ("env - -i ./cu''rl.exe", "clear");
+      ("env - -i ./cu''rl.exe", "blocked");
       ("env -i - A=\"$@\" ./cu''rl.exe", "blocked");
       ("env -i - \"$PROGRAM\"", "review");
       ("env -i - A=one printf ready", "clear");
@@ -992,8 +993,8 @@ let test_find_data_slots () =
       ("find -O1 . -print", "clear");
       ("find -O2 . -print", "clear");
       ("find -O3 . -print", "clear");
-      ("fd --color never -- -x ./links.com", "review");
-      ("fd --future-option -- -X ./links.com", "review");
+      ("fd --color never -- -x ./links.com", "blocked");
+      ("fd --future-option -- -X ./links.com", "blocked");
       ({|find -O3 . -name -exec -exec ./cu''rl.exe '{}' \;|}, "blocked");
       ({|find . -future-option -name -exec -exec ./cu''rl.exe '{}' \;|}, "blocked");
       ( {|find . -future-option -fprintf out -exec -execdir ./cu''rl.exe '{}' \;|},
@@ -1004,7 +1005,7 @@ let test_find_data_slots () =
       ({|find . -newer -name -exec sh -c "$command" \;|}, "review");
       ({|find . -newer -name -exec ./cu''rl.exe \;|}, "blocked");
       ({|find . -future-option -name -exec ./cu''rl.exe \;|}, "blocked");
-      ({|find . -ok printf '{}' + -exec ./cu''rl.exe \;|}, "clear");
+      ({|find . -ok printf '{}' + -exec ./cu''rl.exe \;|}, "blocked");
       ({|find "$dir" -name '*.ml' -print|}, "review");
       ({|find "./$dir" -name '*.ml' -print|}, "clear");
       ("find . -name $pattern -print", "review");
@@ -1058,8 +1059,8 @@ let test_xargs_replacement () =
 let test_executable_suffix () =
   check_posix_verdicts
     [
-      ("file ./curl.exe", "clear");
-      ("file ./cu''rl.exe", "clear");
+      ("file ./curl.exe", "blocked");
+      ("file ./cu''rl.exe", "blocked");
       ("./curl.exe --version", "blocked");
       ("./brew.exe install fixture", "blocked");
       ("env ./cu''rl.exe --version", "blocked");
