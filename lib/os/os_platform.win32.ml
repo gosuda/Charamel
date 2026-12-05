@@ -191,6 +191,7 @@ module Process = struct
 
   type t = {
     process : Lwt_process.process_none;
+    job : Charamel_os_win32.job option;
     stdin_w : Lwt_io.output_channel option;
     stdout_r : Lwt_io.input_channel option;
     stderr_r : Lwt_io.input_channel option;
@@ -280,6 +281,25 @@ module Process = struct
     | Some directory -> directory
     | None -> raise (Unix.Unix_error (Unix.ENOENT, "GetSystemDirectoryW", ""))
 
+  (* Windows has no process groups; a job object is the kernel's counterpart. Every
+     process a member starts joins the job too, and [TerminateJobObject] ends them all,
+     so a [cmd /c] wrapper cannot leave a grandchild holding the pipes a caller drains.
+     The child joins just after [CreateProcess] returns, so a program it starts within
+     that instant stays outside. When the system refuses the job, the tree operations
+     reach the child alone. *)
+  let contain pid =
+    match Charamel_os_win32.create_job () with
+    | None -> None
+    | Some job when Charamel_os_win32.assign_process job ~pid -> Some job
+    | Some job ->
+        Charamel_os_win32.close_job job;
+        None
+
+  (* The job handle lives exactly as long as the [t] that can still stop its members.
+     Closing it ends nothing: the job carries no kill-on-close limit, so a program the
+     child left running on purpose outlives the handle. *)
+  let release { job; _ } = Option.iter Charamel_os_win32.close_job job
+
   let spawn ?cwd ?env ?(stdin = `Inherit) ?(stdout = `Inherit) ?(stderr = `Inherit) argv =
     (* The temporary directory Windows reports ends in a separator, and [CreateProcess]
        fails such a working directory, so the one spawn strips it here, keeping a bare
@@ -317,14 +337,20 @@ module Process = struct
               (application, [| "\000" ^ line |])
               ?cwd ~stdin:stdin' ~stdout:stdout' ~stderr:stderr'
           in
-          {
-            process;
-            stdin_w;
-            stdout_r;
-            stderr_r;
-            code = Lwt.map exit_code process#status;
-            signal = Lwt.map signal_of process#status;
-          }
+          let job = contain process#pid in
+          let child =
+            {
+              process;
+              job;
+              stdin_w;
+              stdout_r;
+              stderr_r;
+              code = Lwt.map exit_code process#status;
+              signal = Lwt.map signal_of process#status;
+            }
+          in
+          if Option.is_some job then Gc.finalise release child;
+          child
         in
         Mutex.protect env_lock (fun () ->
             match env with Some env -> with_env env launch | None -> launch ())
@@ -343,6 +369,16 @@ module Process = struct
     try process#terminate
     with Unix.Unix_error (Unix.EACCES, "TerminateProcess", _) -> ()
 
-  let kill_tree t = terminate t
   let alive { process; _ } = process#state = Lwt_process.Running
+
+  (* There is no graceful request to a tree on Windows: [TerminateProcess] is already
+     the only stop {!terminate} has, so asking the tree to stop and forcing it are the
+     same [TerminateJobObject], with the exit code {!terminate} uses. *)
+  let kill_tree ({ job; _ } as t) =
+    match job with
+    | Some job when Charamel_os_win32.terminate_job job ~exit_code:1 -> ()
+    | Some _ | None -> terminate t
+
+  let terminate_tree = kill_tree
+  let group_alive = alive
 end

@@ -1,4 +1,4 @@
-(** Raw Win32 console and system-directory bindings through ctypes-foreign.
+(** Raw Win32 console, system-directory and job-object bindings through ctypes-foreign.
 
     Every value here is a thin, non-blocking-by-construction wrapper over one kernel32
     entry point; no Charamel policy lives at this level. The library is enabled only when
@@ -11,8 +11,9 @@
     opaque custom block. Both kinds may refer to the same console.
 
     Failure style: each binding reports [false]/[None]/[[]] on kernel32 failure rather
-    than raising, because callers either poll (the resize watcher, the input reader) or
-    hold a saved state they must restore even when a later call fails. *)
+    than raising, because callers either poll (the resize watcher, the input reader), hold
+    a saved state they must restore even when a later call fails, or fall back to a
+    narrower operation (a child outside a job is stopped on its own). *)
 
 type handle
 (** A [HANDLE] to a console screen buffer or input buffer. *)
@@ -87,3 +88,23 @@ val system_directory : unit -> string option
 (** [system_directory ()] is the Windows system directory that [GetSystemDirectoryW]
     reports, such as [C:\Windows\system32], in UTF-8, or [None] when the call fails. It
     reads no environment variable. *)
+
+type job
+(** A [HANDLE] to a job object: the kernel container whose member processes, and every
+    process they start afterwards, one call can end together. *)
+
+val create_job : unit -> job option
+(** [create_job ()] is a new unnamed job object from [CreateJobObjectW] with default
+    limits, or [None] when the call fails. *)
+
+val assign_process : job -> pid:int -> bool
+(** [assign_process job ~pid] opens process [pid] for [PROCESS_SET_QUOTA] and
+    [PROCESS_TERMINATE], adds it to [job] with [AssignProcessToJobObject], closes the
+    process handle again, and reports whether the process joined. *)
+
+val terminate_job : job -> exit_code:int -> bool
+(** [terminate_job job ~exit_code] ends every process in [job] with [TerminateJobObject],
+    each exiting with [exit_code], and reports whether the call succeeded. *)
+
+val close_job : job -> unit
+(** [close_job job] closes the job handle. The processes in the job keep running. *)

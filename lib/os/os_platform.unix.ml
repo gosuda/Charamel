@@ -801,4 +801,14 @@ module Process = struct
       try Unix.kill pid Sys.sigkill with Unix.Unix_error _ -> ())
 
   let alive { code; _ } = Lwt.is_sleeping code
+
+  let terminate_tree { pid; _ } =
+    try Unix.kill (0 - pid) Sys.sigterm
+    with Unix.Unix_error ((Unix.ESRCH | Unix.EPERM), _, _) -> ()
+
+  let group_alive { pid; _ } =
+    match Unix.kill (0 - pid) 0 with
+    | () -> true
+    | exception Unix.Unix_error (Unix.ESRCH, _, _) -> false
+    | exception Unix.Unix_error (Unix.EPERM, _, _) -> true
 end

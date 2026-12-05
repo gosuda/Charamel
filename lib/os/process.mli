@@ -28,11 +28,14 @@
 
     The same operations go through [Lwt_process], whose [CreateProcess]-based spawn has no
     fork to avoid and whose redirection arguments provide [Keep], [Dev_null] and private
-    pipes natively. Three Windows differences are visible here, and all are documented
-    rather than papered over: {!val:kill_tree} stops the child only, because there are no
-    process groups (upstream crush makes the same choice); a bare program name is resolved
-    before the spawn through [Charamel_os.Exe.for_spawn] — the current directory first,
-    then [PATH] with [PATHEXT] — and handed over as the absolute path it answers, because
+    pipes natively. There are no process groups, so the child is placed in a job object of
+    its own right after [CreateProcess] returns: every program it starts joins that job,
+    and the tree operations end the job. A program the child starts before it joins, or a
+    child the system refuses to place in a job, stays outside, and the tree operations
+    then reach the child alone. Two more Windows differences are visible here, and both
+    are documented rather than papered over: a bare program name is resolved before the
+    spawn through [Charamel_os.Exe.for_spawn] — the current directory first, then [PATH]
+    with [PATHEXT] — and handed over as the absolute path it answers, because
     [CreateProcess] misses a bare name passed as its application name; and [argv] reaches
     the child as the one command line [Charamel_os.Exe.spawn_command] builds, which the
     child splits again — by the C runtime rules for most programs, while the words after
@@ -106,9 +109,9 @@ val terminate : t -> unit
 
 val kill_tree : t -> unit
 (** Force the child, and everything still in its process group, to stop with [SIGKILL]. On
-    Windows, where the child is not a group leader, only the child is terminated and any
-    program it started keeps running — documented, matching upstream, and the reason a
-    Windows caller should prefer {!val:terminate} and an explicit child list. *)
+    Windows the child's job object stands in for the group: [TerminateJobObject] ends
+    every process in it with exit code 1, so a grandchild of a [cmd /c] wrapper stops with
+    the wrapper. *)
 
 val alive : t -> bool
 (** Whether the child is still running, as far as the reaper has noticed: [true] until the
@@ -123,12 +126,13 @@ val terminate_tree : t -> unit
 (** Ask the child and everything in its process group to stop with [SIGTERM], ignoring a
     group that is already gone or refuses the signal. Use it when the child is a shell
     wrapper whose grandchildren must also be told to stop; {!val:terminate} reaches only
-    the child. On Windows there are no process groups, so this is {!val:terminate}. *)
+    the child. Windows has no request to stop, so this is {!val:kill_tree} there. *)
 
 val group_alive : t -> bool
 (** Whether the child's process group still holds a live member, tested with signal [0]. A
-    group this process may not signal counts as alive. On Windows, where there are no
-    groups, this is {!val:alive}. *)
+    group this process may not signal counts as alive. On Windows this is {!val:alive}:
+    the job is not polled, because the console host the system can start beside a console
+    child stays in the job a moment after the child exits. *)
 
 val stop : ?grace:float -> t -> unit Lwt.t
 (** [stop ?grace t] ends the child and everything still in its process group: it asks them
