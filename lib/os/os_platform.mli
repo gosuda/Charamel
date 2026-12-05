@@ -98,6 +98,13 @@ module Tty : sig
       or both console modes and code pages after {!enter_raw}. A mode the console rejects
       in the meantime is not an error, because the terminal is already on its way out. *)
 
+  val stdin_channel : Lwt_io.input_channel
+  (** One shared channel over the process standard input. POSIX: [Lwt_io.stdin]. Windows:
+      a channel that reads with a blocking [Unix.read_bigarray] on an [Lwt_preemptive]
+      worker, because [Lwt_unix] waits with [select] before every read and Windows
+      [select] answers [EBADF] for a handle that is not a socket, pipe, disk file or
+      console, such as the [NUL] device. *)
+
   val controlling_input : unit -> Lwt_io.input_channel
   (** A channel over the controlling terminal, independent of the process standard input,
       so a program can keep reading keys after starting with its stdin redirected. POSIX

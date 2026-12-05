@@ -72,6 +72,18 @@ val echo_off : unit -> unit -> unit
     neither the output handle nor the code pages.
     @raise Unix_error when standard input is not a terminal. *)
 
+(** {1 Standard input} *)
+
+val stdin_channel : Lwt_io.input_channel
+(** [stdin_channel] is the one channel every reader of standard input shares, so the bytes
+    one reader buffers are the bytes the next one sees. POSIX: [Lwt_io.stdin]. Windows:
+    [Lwt_io.stdin] waits for readiness with [select] before every read, even on a blocking
+    descriptor, and Windows [select] answers [EBADF] for a handle that is not a socket,
+    pipe, disk file or console — the [NUL] device a service or a test runner attaches is
+    one — so this channel reads with a blocking [Unix.read_bigarray] on an
+    [Lwt_preemptive] worker instead, which every kind of handle accepts, and [NUL] reads
+    as end of input. *)
+
 (** {1 The controlling terminal} *)
 
 val open_controlling_in : unit -> Lwt_io.input_channel

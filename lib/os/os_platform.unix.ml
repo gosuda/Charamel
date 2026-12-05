@@ -459,6 +459,7 @@ module Tty = struct
     { fd = Unix.stdin; terminal }
 
   let restore { fd; terminal } = Unix.tcsetattr fd Unix.TCSADRAIN terminal
+  let stdin_channel = Lwt_io.stdin
 
   let controlling_input () =
     let fd = Unix.openfile "/dev/tty" [ Unix.O_RDONLY ] 0 in

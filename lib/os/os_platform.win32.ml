@@ -108,6 +108,12 @@ module Tty = struct
         ignore (Charamel_os_win32.set_console_cp input_cp);
         ignore (Charamel_os_win32.set_console_output_cp output_cp)
 
+  let stdin_channel =
+    Lwt_io.make ~mode:Lwt_io.input (fun buffer offset length ->
+        Lwt_preemptive.detach
+          (fun () -> Unix.read_bigarray Unix.stdin buffer offset length)
+          ())
+
   let controlling_input () =
     let fd = Unix.openfile "CONIN$" [ Unix.O_RDONLY ] 0 in
     Lwt_io.of_fd ~mode:Lwt_io.input (Lwt_unix.of_unix_file_descr fd)

@@ -44,7 +44,7 @@ let local ?(output = `Stdout) () =
   let is_tty = Charamel_os.Tty.is_tty_stdin && output_is_tty in
   let input =
     if Sys.win32 then Charamel_os.Console_input.of_console_records ()
-    else Charamel_os.Console_input.of_channel Lwt_io.stdin
+    else Charamel_os.Console_input.of_channel Charamel_os.Tty.stdin_channel
   in
   let getenv name = Sys.getenv_opt name in
   let restore = ref None in
