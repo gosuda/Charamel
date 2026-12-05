@@ -99,8 +99,8 @@ let timeout_kills_a_term_immune_child_case () =
             "deadline killed the child" true
             (match status with Jobs.Killed -> true | _ -> false);
           if not Sys.win32 then
-            (* There is no SIGTERM grace window on Windows: kill_tree is one
-               TerminateProcess. *)
+            (* There is no SIGTERM on Windows: terminate_tree already ends the job
+               with TerminateJobObject. *)
             Alcotest.(check bool)
               "SIGTERM was ignored for the whole graceful window" true
               (Float.compare elapsed 2.5 >= 0);

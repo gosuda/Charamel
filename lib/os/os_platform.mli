@@ -98,6 +98,13 @@ module Tty : sig
       or both console modes and code pages after {!enter_raw}. A mode the console rejects
       in the meantime is not an error, because the terminal is already on its way out. *)
 
+  val stdin_channel : Lwt_io.input_channel
+  (** One shared channel over the process standard input. POSIX: [Lwt_io.stdin]. Windows:
+      a channel that reads with a blocking [Unix.read_bigarray] on an [Lwt_preemptive]
+      worker, because [Lwt_unix] waits with [select] before every read and Windows
+      [select] answers [EBADF] for a handle that is not a socket, pipe, disk file or
+      console, such as the [NUL] device. *)
+
   val controlling_input : unit -> Lwt_io.input_channel
   (** A channel over the controlling terminal, independent of the process standard input,
       so a program can keep reading keys after starting with its stdin redirected. POSIX
@@ -203,7 +210,8 @@ end
 module Process : sig
   type t
   (** A running child and the channels that reach it. Opaque: a POSIX [t] holds a pid plus
-      the named pipes it created, a Windows [t] holds an [Lwt_process] object. *)
+      the named pipes it created, a Windows [t] holds an [Lwt_process] object and the job
+      object the child was placed in. *)
 
   type redir = [ `Inherit | `Null | `Pipe ]
 
@@ -222,7 +230,8 @@ module Process : sig
       process group so {!kill_tree} can reach the whole tree; [`Pipe] is wired through a
       private named pipe under a fresh subdirectory of the temporary directory, removed
       when the child is reaped. Windows spawns through [Lwt_process], whose redirection
-      arguments give the same three choices natively.
+      arguments give the same three choices natively, and places the child in a job object
+      of its own, the Windows counterpart of the process group.
       @raise Invalid_argument when [argv] is empty.
       @raise Unix_error when the program cannot be started or a redirection is refused. *)
 
@@ -260,10 +269,19 @@ module Process : sig
   val kill_tree : t -> unit
   (** Force the child and everything it started to stop. POSIX sends [SIGKILL] to the
       process group, which covers the whole tree only because {!spawn} made the child a
-      group leader; when the group is gone [SIGKILL] goes to the child alone. Windows has
-      no process groups, so [TerminateProcess] is applied to the child only, matching
-      upstream crush: grandchildren survive there, and are documented to. *)
+      group leader; when the group is gone [SIGKILL] goes to the child alone. Windows ends
+      the child's job with [TerminateJobObject], which covers every process started inside
+      it; a child the system kept out of a job is ended alone with [TerminateProcess]. *)
 
   val alive : t -> bool
   (** Whether the child is still running: true until the {!await} promise settles. *)
+
+  val terminate_tree : t -> unit
+  (** Ask the child and everything in its group to stop: [SIGTERM] to the process group on
+      POSIX, ignoring a group that is gone or refuses the signal. Windows has no request
+      to stop, so this is {!kill_tree}. *)
+
+  val group_alive : t -> bool
+  (** Whether the child's process group still holds a live member, tested with signal [0];
+      a group this process may not signal counts as alive. On Windows this is {!alive}. *)
 end

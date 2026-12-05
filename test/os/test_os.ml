@@ -1933,6 +1933,28 @@ let terminating_an_exited_child_is_not_an_error () =
       Charamel_os.Process.await child >|= fun code ->
       Alcotest.(check int) "the child's own status stands" 0 code)
 
+(* The grandchild [ping] inherits the wrapper's stdout pipe, so the pipe reads end of
+   file only once [ping] is gone as well. Its first line proves it is running; ending
+   only [cmd] would leave it holding the pipe for the rest of its 29 seconds, so a drain
+   inside the bound proves [kill_tree] reached it through the job. *)
+let kill_tree_reaches_windows_descendants () =
+  windows_only ();
+  run (fun () ->
+      let child =
+        Charamel_os.Process.spawn ~stdout:`Pipe [ "cmd"; "/c"; "ping -n 30 127.0.0.1" ]
+      in
+      let output = Charamel_os.Process.stdout_r child in
+      Lwt_io.read_line output >>= fun _banner ->
+      Charamel_os.Process.kill_tree child;
+      Lwt.choose
+        [
+          (Lwt_io.read output >|= fun _ -> true); (Lwt_unix.sleep 10. >|= fun () -> false);
+        ]
+      >>= fun drained ->
+      Alcotest.(check bool) "the grandchild released the pipe" true drained;
+      Charamel_os.Process.await child >|= fun code ->
+      Alcotest.(check int) "the wrapper ends with the job's exit code" 1 code)
+
 (* {1 Pty} *)
 
 let pty_is_unsupported_on_windows () =
@@ -2194,6 +2216,8 @@ let suites =
           abandoned_race_keeps_the_shared_await_usable;
         Alcotest.test_case "terminating an exited child" `Quick
           terminating_an_exited_child_is_not_an_error;
+        Alcotest.test_case "kill tree on windows" `Quick
+          kill_tree_reaches_windows_descendants;
       ] );
     ( "pty",
       [

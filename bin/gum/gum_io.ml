@@ -22,7 +22,7 @@ let max_stdin = 64 * 1024 * 1024
 let read_all_stdin () =
   let buffer = Buffer.create 4096 in
   let rec loop () =
-    Lwt.bind (Lwt_io.read ~count:65536 Lwt_io.stdin) (fun chunk ->
+    Lwt.bind (Lwt_io.read ~count:65536 Charamel_os.Tty.stdin_channel) (fun chunk ->
         if chunk = "" then Lwt.return (Buffer.contents buffer)
         else begin
           Buffer.add_string buffer chunk;
@@ -36,7 +36,7 @@ let read_all_stdin () =
 let read_line_stdin () =
   let buffer = Buffer.create 256 in
   let rec loop () =
-    Lwt.bind (Lwt_io.read_char_opt Lwt_io.stdin) (function
+    Lwt.bind (Lwt_io.read_char_opt Charamel_os.Tty.stdin_channel) (function
       | None ->
           Lwt.return
             (if Buffer.length buffer = 0 then None else Some (Buffer.contents buffer))
