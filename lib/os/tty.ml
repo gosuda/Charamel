@@ -4,6 +4,7 @@ let size_stdout = Os_platform.Tty.size_stdout
 let size_of_output = Os_platform.Tty.size_of_output
 let supports_suspend = Os_platform.Tty.supports_suspend
 let open_controlling_in = Os_platform.Tty.controlling_input
+let stdin_channel = Os_platform.Tty.stdin_channel
 
 let enter_raw () =
   let saved = Os_platform.Tty.enter_raw () in

@@ -11,21 +11,9 @@ let signal = Os_platform.Process.signal
 let terminate = Os_platform.Process.terminate
 let kill_tree = Os_platform.Process.kill_tree
 let alive = Os_platform.Process.alive
+let terminate_tree = Os_platform.Process.terminate_tree
+let group_alive = Os_platform.Process.group_alive
 let grace = 2.
-
-let terminate_tree t =
-  if Sys.win32 then terminate t
-  else
-    try Unix.kill (0 - pid t) Sys.sigterm
-    with Unix.Unix_error ((Unix.ESRCH | Unix.EPERM), _, _) -> ()
-
-let group_alive t =
-  if Sys.win32 then alive t
-  else
-    match Unix.kill (0 - pid t) 0 with
-    | () -> true
-    | exception Unix.Unix_error (Unix.ESRCH, _, _) -> false
-    | exception Unix.Unix_error (Unix.EPERM, _, _) -> true
 
 (* The group is the authority, not the leader: a grandchild that outlived it still holds
    the pipes a caller is waiting to see closed. When the group is gone nothing is

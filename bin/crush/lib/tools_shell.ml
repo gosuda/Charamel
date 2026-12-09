@@ -181,7 +181,7 @@ let collect_output process =
       drain (Charamel_os.Process.stderr_r process) ~mutex ~buffer ~captured ~truncated;
     ]
   >>= fun () ->
-  Charamel_os.Process.await process >|= fun code ->
+  Lwt.protected (Charamel_os.Process.await process) >|= fun code ->
   let text = Buffer.contents buffer in
   let output =
     if !truncated then text ^ "\n[output truncated after 10485760 bytes]\n" else text
@@ -190,6 +190,9 @@ let collect_output process =
   else if code > 128 then `Error (output, Fmt.str "Terminated by signal %d" (code - 128))
   else `Error (output, Fmt.str "Exit code %d" code)
 
+(* The deadline cancels the capture, so the capture waits on the shared exit promise
+   through [Lwt.protected], and the killed child is reaped before the tool answers: a
+   call never returns with its command still exiting behind it. *)
 let run_foreground_with_timeout ctx ~cwd ~command ~timeout_s =
   let process =
     Charamel_os.Process.spawn ~cwd ~stdin:`Null ~stdout:`Pipe ~stderr:`Pipe
@@ -202,6 +205,7 @@ let run_foreground_with_timeout ctx ~cwd ~command ~timeout_s =
   with
   | Error error ->
       Charamel_os.Process.kill_tree process;
+      ignore (await (Lwt.protected (Charamel_os.Process.await process)));
       Error error
   | Ok (`Ok output) ->
       Ok

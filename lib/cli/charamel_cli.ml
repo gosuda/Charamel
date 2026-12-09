@@ -108,7 +108,7 @@ let run ~name ~version ~doc ?default commands =
     {
       Env.cwd = Sys.getcwd ();
       Env.fs_root = Filename.dir_sep;
-      Env.stdin = Lwt_io.stdin;
+      Env.stdin = Charamel_os.Tty.stdin_channel;
       Env.stdout = Lwt_io.stdout;
       Env.stderr = Lwt_io.stderr;
       Env.clock = Charamel_os.Time.lwt;

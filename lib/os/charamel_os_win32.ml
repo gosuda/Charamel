@@ -51,6 +51,19 @@ let c_create_file_w =
 let c_get_system_directory_w =
   win32 "GetSystemDirectoryW" (ptr uint16_t @-> uint32_t @-> returning uint32_t)
 
+let c_create_job_object =
+  win32 "CreateJobObjectW" (ptr void @-> ptr void @-> returning nativeint)
+
+let c_open_process =
+  win32 "OpenProcess" (uint32_t @-> int @-> uint32_t @-> returning nativeint)
+
+let c_assign_process_to_job_object =
+  win32 "AssignProcessToJobObject" (nativeint @-> nativeint @-> returning int)
+
+let c_terminate_job_object =
+  win32 "TerminateJobObject" (nativeint @-> uint32_t @-> returning int)
+
+let c_close_handle = win32 "CloseHandle" (nativeint @-> returning int)
 let u32 value = UInt32.of_int value
 let std_input_handle = u32 (-10)
 let std_output_handle = u32 (-11)
@@ -62,6 +75,8 @@ let generic_write = u32 0x40000000
 let share_read_write = u32 0x3
 let open_existing = u32 3
 let attribute_normal = u32 0x80
+let process_terminate = 0x0001
+let process_set_quota = 0x0100
 
 let wide_of_string text =
   let length = String.length text in
@@ -188,3 +203,21 @@ let system_directory () =
     | required -> attempt required
   in
   attempt 260
+
+type job = nativeint
+
+let create_job () =
+  let job = c_create_job_object null null in
+  if Nativeint.equal job no_handle then None else Some job
+
+let assign_process job ~pid =
+  let access = u32 (process_set_quota lor process_terminate) in
+  let process = c_open_process access 0 (u32 pid) in
+  if Nativeint.equal process no_handle then false
+  else
+    let assigned = c_assign_process_to_job_object job process <> 0 in
+    ignore (c_close_handle process);
+    assigned
+
+let terminate_job job ~exit_code = c_terminate_job_object job (u32 exit_code) <> 0
+let close_job job = ignore (c_close_handle job)
